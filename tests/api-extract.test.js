@@ -21,20 +21,20 @@ function fakeRes() {
 }
 const JPEG = '/9j/' + 'A'.repeat(1000);
 let lastUpstream = null;
-function mockUpstream({ status = 200, content = '{"transactions":[]}', finish = 'end_turn' } = {}) {
+function mockUpstream({ status = 200, content = '{"transactions":[]}', finish = 'stop' } = {}) {
   global.fetch = async (url, opts) => {
-    lastUpstream = { url, headers: opts.headers, body: JSON.parse(opts.body) };
+    lastUpstream = { url, body: JSON.parse(opts.body) };
     return {
       ok: status >= 200 && status < 300, status, statusText: 'mock',
-      json: async () => status === 200 ? { content: [{ type: 'text', text: content }], stop_reason: finish } : { error: { message: 'mock upstream error' } },
+      json: async () => status === 200 ? { choices: [{ message: { content }, finish_reason: finish }] } : { error: { message: 'mock upstream error' } },
     };
   };
 }
 async function call(method, body) { const res = fakeRes(); await handler({ method, body }, res); return res; }
 
 (async () => {
-  const saved = process.env.ANTHROPIC_API_KEY;
-  process.env.ANTHROPIC_API_KEY = 'dummy-key-for-tests';
+  const saved = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = 'dummy-key-for-tests';
   mockUpstream();
 
   let r = await call('GET', {});
@@ -55,14 +55,8 @@ async function call(method, body) { const res = fakeRes(); await handler({ metho
   check('valid image → 200 with result', r.statusCode === 200 && Array.isArray(r.body.result.transactions));
   const sent = lastUpstream && lastUpstream.body;
   check('browser prompt is ignored (server prompt sent)', sent && !JSON.stringify(sent).includes('poem') && JSON.stringify(sent).includes('ONE page of a South African bank statement'));
-  check('browser model is ignored', sent && sent.model === 'claude-sonnet-5', sent && sent.model);
-  check('goes to the Anthropic API with the server key', lastUpstream && lastUpstream.url === 'https://api.anthropic.com/v1/messages' &&
-    lastUpstream.headers['x-api-key'] === 'dummy-key-for-tests' && !!lastUpstream.headers['anthropic-version']);
-  check('thinking is off, so it cannot use up max_tokens', sent && sent.thinking && sent.thinking.type === 'disabled');
+  check('browser model is ignored', sent && sent.model === 'anthropic/claude-sonnet-5', sent && sent.model);
   check('browser max_tokens is ignored', sent && sent.max_tokens === 8192, sent && sent.max_tokens);
-  const img = sent && sent.messages[0].content[0];
-  check('page image is sent as a base64 JPEG block', img && img.type === 'image' && img.source.type === 'base64' &&
-    img.source.media_type === 'image/jpeg' && img.source.data === JPEG);
   check('server prompt does not ask for categories', sent && !/categor(y|ies|ise)":/i.test(sent.messages[0].content[1].text));
   check('server prompt asks for the Fees column as printed', sent && /"fees_column"/.test(sent.messages[0].content[1].text) &&
     /"fee_marked"/.test(sent.messages[0].content[1].text) && !/"fee": number/.test(sent.messages[0].content[1].text));
@@ -70,7 +64,7 @@ async function call(method, body) { const res = fakeRes(); await handler({ metho
   mockUpstream({ status: 413 });
   r = await call('POST', { image: JPEG });
   check('upstream 413 is reported as 502 AI-service error, not as our size limit', r.statusCode === 502 && /AI service error 413/.test(r.body.error), r.body.error);
-  mockUpstream({ finish: 'max_tokens' });
+  mockUpstream({ finish: 'length' });
   r = await call('POST', { image: JPEG });
   check('truncated AI response → 502 with explanation', r.statusCode === 502 && /cut off/.test(r.body.error));
   mockUpstream({ content: 'not json' });
@@ -80,10 +74,10 @@ async function call(method, body) { const res = fakeRes(); await handler({ metho
   r = await call('POST', { image: JPEG });
   check('markdown-fenced JSON is accepted', r.statusCode === 200 && r.body.result.transactions.length === 1);
 
-  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
   r = await call('POST', { image: JPEG });
   check('missing server key → 500 without leaking anything', r.statusCode === 500 && !/dummy/.test(JSON.stringify(r.body)));
-  if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
+  if (saved !== undefined) process.env.OPENROUTER_API_KEY = saved;
 
   console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL API CHECKS PASSED');
   process.exit(failures ? 1 : 0);

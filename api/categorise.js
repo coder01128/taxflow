@@ -12,7 +12,7 @@
    lines. A key that doesn't look like one is refused (400), so a client
    bug can't leak a raw reference through here. */
 
-const MODEL = 'claude-sonnet-5';
+const MODEL = 'anthropic/claude-sonnet-5';
 const MAX_TOKENS = 8192;
 const MAX_KEYS = 200;
 const MAX_KEY_LENGTH = 120;
@@ -54,7 +54,7 @@ module.exports = async function handler(req, res) {
     return send(res, 405, { error: 'Method not allowed' });
   }
 
-  const apiKey = (process.env.ANTHROPIC_API_KEY || '').trim();
+  const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) return send(res, 500, { error: 'The categorisation server is not configured (missing API key).' });
 
   // Only the list of keys is read: a bare JSON array, or {"keys": [...]}.
@@ -78,18 +78,17 @@ module.exports = async function handler(req, res) {
 
   let resp;
   try {
-    resp = await fetch('https://api.anthropic.com/v1/messages', {
+    resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2026-10-21',
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'HTTP-Referer': 'https://taxflow-bk.vercel.app',
+        'X-Title': 'TaxFlow Categoriser',
       },
       body: JSON.stringify({
         model: MODEL,
         max_tokens: MAX_TOKENS,
-        // Sonnet 5 thinks by default, and thinking counts towards max_tokens.
-        thinking: { type: 'disabled' },
         messages: [{ role: 'user', content: PROMPT + '\n\nMerchant keys:\n' + JSON.stringify(keys) }],
       }),
     });
@@ -103,9 +102,9 @@ module.exports = async function handler(req, res) {
   }
 
   const data = await resp.json().catch(() => null);
-  const blocks = data && Array.isArray(data.content) ? data.content : [];
-  const text = blocks.filter(b => b && b.type === 'text').map(b => b.text).join('');
-  if (data && data.stop_reason === 'max_tokens') {
+  const choice = data && data.choices && data.choices[0];
+  const text = (choice && choice.message && choice.message.content) || '';
+  if (choice && choice.finish_reason === 'length') {
     return send(res, 502, { error: 'The AI response was cut off.' });
   }
   let result;
