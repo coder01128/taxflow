@@ -44,6 +44,15 @@ Confidence:
 Return ONLY a JSON object, no markdown, no commentary:
 {"suggestions": [{"key": "<the key exactly as given>", "category": "<one category from the list>", "confidence": "high" or "low"}]}`;
 
+// What this call was billed, from OpenRouter's usage block. Numbers only, so
+// it is safe to hand to the browser for cost tracking. cost_usd is null when
+// OpenRouter did not report one.
+function usageOf(data) {
+  const u = (data && data.usage) || {};
+  const n = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  return { model: MODEL, input_tokens: n(u.prompt_tokens), output_tokens: n(u.completion_tokens), cost_usd: n(u.cost) };
+}
+
 function send(res, status, body) {
   return res.status(status).json(body);
 }
@@ -127,7 +136,7 @@ module.exports = async function handler(req, res) {
       suggestions[s.key] = { category: s.category, confidence: s.confidence };
     } else rejected++;
   }
-  return send(res, 200, { suggestions, rejected });
+  return send(res, 200, { suggestions, rejected, usage: usageOf(data) });
 };
 
 module.exports.CATEGORIES = CATEGORIES;

@@ -41,6 +41,15 @@ Rules:
 - Thousands may be separated by spaces or commas: "1 977.00" and "1,977.00" are both 1977.00.
 - If the page has no transactions, return {"opening_balance": null, "closing_balance": null, "transactions": []}.`;
 
+// What this call was billed, from OpenRouter's usage block. Numbers only, so
+// it is safe to hand to the browser for cost tracking. cost_usd is null when
+// OpenRouter did not report one.
+function usageOf(data) {
+  const u = (data && data.usage) || {};
+  const n = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  return { model: MODEL, input_tokens: n(u.prompt_tokens), output_tokens: n(u.completion_tokens), cost_usd: n(u.cost) };
+}
+
 function send(res, status, body) {
   return res.status(status).json(body);
 }
@@ -117,5 +126,5 @@ module.exports = async function handler(req, res) {
   if (!result || !Array.isArray(result.transactions)) {
     return send(res, 502, { error: 'The AI response had no transactions list.' });
   }
-  return send(res, 200, { result });
+  return send(res, 200, { result, usage: usageOf(data) });
 };

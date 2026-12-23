@@ -28,6 +28,91 @@ import(PDFJS_CDN + 'pdf.min.mjs').then(async (lib) => {
   window.__pdfjsResolve(lib);
 }).catch((e) => window.__pdfjsReject(new Error('pdf.js could not be loaded (' + (e && e.message || e) + ')')));
 </script>
+<!-- PostHog usage and cost tracking (EU cloud). Only the events and fields in ALLOWED
+     are sent, and only numbers or short fixed words: never file names, bank names,
+     merchant names, amounts, transactions or error text. No autocapture, no session
+     recording, no cookies or stored ids (persistence: memory). Runs only on the live
+     site; opened from disk or on localhost nothing leaves the browser.
+     ?notrack=on switches it off in this browser (?notrack=off undoes it).
+     ?trackdebug=1 prints the events to the console instead of sending them (off the live site only). -->
+<script>
+window.TFTrack = (function () {
+  var APP = 'taxflow', LIVE_HOST = 'taxflow-bk.vercel.app';
+  var TOKEN = 'phc_nKR6YxCiwo6G5Zm9WhxSK7VijbMQgs6AfjgnM6xXUKL8';   // public project token, safe in page code
+  var OFF_KEY = 'taxflow_trackingOff';
+  var USAGE = ['model', 'input_tokens', 'output_tokens', 'cost_usd'];
+  var ALLOWED = {
+    run_started:        ['run_id', 'files', 'pages'],
+    file_extracted:     ['run_id', 'pages', 'seconds', 'seconds_per_page', 'status', 'text_rows', 'vision_rows', 'vision_calls'].concat(USAGE),
+    categorise_done:    ['run_id', 'merchants', 'batches', 'seconds', 'failed'].concat(USAGE),
+    run_completed:      ['run_id', 'files', 'pages', 'seconds', 'seconds_per_page', 'vision_calls', 'merchants', 'cost_per_page_usd'].concat(USAGE),
+  };
+  var STATUS = { reconciled: 1, unverified: 1, attention: 1, error: 1, duplicate: 1 };
+  var params = new URLSearchParams(location.search);
+  function readOff() { try { return localStorage.getItem(OFF_KEY) === '1'; } catch (e) { return false; } }
+  function writeOff(v) { try { if (v) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch (e) {} }
+  if (params.get('notrack') === 'on') writeOff(true);
+  if (params.get('notrack') === 'off') writeOff(false);
+  var live = location.hostname === LIVE_HOST;
+  var debug = !live && params.get('trackdebug') === '1';
+  var off = params.get('notrack') === 'on' || readOff();
+  var ready = false, queue = [];
+
+  function clean(name, details) {
+    var keys = ALLOWED[name], out = {};
+    if (!keys) return null;
+    keys.forEach(function (k) {
+      var v = details && details[k];
+      if (typeof v === 'number' && isFinite(v)) out[k] = v;
+      else if (k === 'status' && STATUS[v] === 1) out[k] = v;
+      else if (k === 'model' && /^[\w./:-]{1,60}$/.test(v || '')) out[k] = v;
+      else if (k === 'run_id' && /^[a-z0-9]{1,20}$/.test(v || '')) out[k] = v;
+      else if (k === 'failed' && typeof v === 'boolean') out[k] = v;
+    });
+    return out;
+  }
+  function init() {
+    window.posthog.init(TOKEN, {
+      api_host: 'https://eu.i.posthog.com', ui_host: 'https://eu.posthog.com',
+      defaults: '2026-01-30', persistence: 'memory', person_profiles: 'identified_only',
+      capture_pageview: false, autocapture: false, capture_dead_clicks: false, capture_exceptions: false,
+      capture_heatmaps: false, capture_performance: false, disable_session_recording: true, disable_surveys: true,
+      before_send: function (ev) {   // page views and these four events only; page addresses lose their query and hash
+        if (off || !ev || (!ALLOWED[ev.event] && ev.event !== '$pageview' && ev.event !== '$pageleave')) return null;
+        var p = ev.properties || {};
+        ['$current_url', '$referrer', '$pathname'].forEach(function (k) { if (typeof p[k] === 'string') p[k] = p[k].split(/[?#]/)[0]; });
+        return ev;
+      },
+      loaded: function (ph) {
+        ph.register({ app: APP });
+        ph.capture('$pageview');
+        ready = true;
+        queue.forEach(function (q) { ph.capture(q[0], q[1], { timestamp: q[2] }); });
+        queue = [];
+      },
+    });
+  }
+  function start() {
+    if (!live || off || window.__tfTrackStarted) return;
+    window.__tfTrackStarted = true;
+    var sc = document.createElement('script');
+    sc.src = 'https://eu-assets.i.posthog.com/static/array.js';
+    sc.async = true; sc.crossOrigin = 'anonymous';
+    sc.onload = init;
+    sc.onerror = function () { queue = []; };   // ad blocker or offline: the app works as normal
+    document.head.appendChild(sc);
+  }
+  function track(name, details) {
+    var safe = clean(name, details);
+    if (!safe) return;
+    if (debug) { console.log('[track]', name, JSON.stringify(safe)); return; }
+    if (off || !live) return;
+    if (ready) window.posthog.capture(name, safe); else queue.push([name, safe, new Date()]);
+  }
+  start();
+  return { track: track, newRunId: function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
+})();
+</script>
 <!-- ExcelJS for .xlsx export/import with real dropdown data validation on the Category column -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 
@@ -3451,6 +3536,7 @@ const Extractor = (() => {
       throw new Error(data.error || (resp.status === 413 ? 'page image too large for the server' : `server error ${resp.status}`));
     }
     if (!data.result) throw new Error('empty response from the extraction server');
+    _addUsage(_runStats && _runStats.vision, data.usage);
     return data.result;
   }
 
@@ -3471,8 +3557,27 @@ const Extractor = (() => {
     } finally { clearTimeout(timer); }
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || `server error ${resp.status}`);
+    _addUsage(_runStats && _runStats.cat, data.usage);
     return data;
   }
+
+  // Cost tracking: usage the server reports for each AI call, summed per run.
+  let _runStats = null;
+  const _newUsage = () => ({ calls: 0, input: 0, output: 0, cost: 0, billed: 0, model: null });
+  function _addUsage(acc, u) {
+    if (!acc) return;
+    acc.calls++;
+    if (!u) return;
+    acc.model = acc.model || u.model || null;
+    acc.input += u.input_tokens || 0; acc.output += u.output_tokens || 0;
+    if (typeof u.cost_usd === 'number') { acc.cost += u.cost_usd; acc.billed++; }
+  }
+  const _usageProps = (a) => ({ model: a.model || undefined, input_tokens: a.input, output_tokens: a.output,
+    cost_usd: a.billed ? Number(a.cost.toFixed(6)) : undefined });
+  const _sub = (a, b) => ({ calls: a.calls - b.calls, input: a.input - b.input, output: a.output - b.output,
+    cost: a.cost - b.cost, billed: a.billed - b.billed, model: a.model });
+  const _snap = (a) => Object.assign({}, a);
+  const _round1 = (n) => Math.round(n * 10) / 10;
 
   async function run() {
     if (!AppState.unlockedFiles.length) return;
@@ -3484,6 +3589,10 @@ const Extractor = (() => {
     }
 
     _running = true;
+    const runId = TFTrack.newRunId(), runT0 = performance.now();
+    _runStats = { vision: _newUsage(), cat: _newUsage() };
+    const runPages = pending.reduce((n, f) => n + (f.pages || 0), 0);
+    TFTrack.track('run_started', { run_id: runId, files: pending.length, pages: runPages });
     document.getElementById('ex-run-btn').disabled = true;
     document.getElementById('ex-progress-section').style.display = 'block';
     document.getElementById('ex-results-card').style.display = 'none';
@@ -3507,7 +3616,13 @@ const Extractor = (() => {
       const file = pending[i];
       _setProgress((i / pending.length) * 90, `${file.name} (${i + 1} of ${pending.length})`);
       deps.knownStatements = _knownStatements(file.name);
+      const vBefore = _snap(_runStats.vision);
       const [r] = await TF.runBatch([{ name: file.name, bytes: file.bytes, password: file.password }], deps);
+      const fv = _sub(_runStats.vision, vBefore);
+      TFTrack.track('file_extracted', { run_id: runId, pages: r.pages || 0, seconds: _round1((r.ms || 0) / 1000),
+        seconds_per_page: r.pages ? _round1(r.ms / r.pages / 1000) : undefined,
+        status: r.error ? 'error' : r.duplicateOf ? 'duplicate' : r.status === 'reconciled' ? 'reconciled' : r.status === 'unverified' ? 'unverified' : 'attention',
+        text_rows: r.counts ? r.counts.text : 0, vision_rows: r.counts ? r.counts.vision : 0, vision_calls: fv.calls, ..._usageProps(fv) });
       // a row's txnId is its first transaction (a split-off fee comes after it)
       r.txns.forEach(t => { t.id = `txn_${_idSeq()}`; if (!r.rows[t.row].txnId) r.rows[t.row].txnId = t.id; });
       file.result = r;
@@ -3534,6 +3649,7 @@ const Extractor = (() => {
     const online = /^https?:$/.test(location.protocol);
     const nNew = TF.aiCandidates(AppState.reviewData, AppState.merchantMemory).length;
     if (online && nNew) _setProgress(90, `Asking the AI to categorise ${nNew} new merchant${nNew !== 1 ? 's' : ''}…`);
+    const catT0 = performance.now();
     const ai = await TF.suggestCategories(AppState.reviewData, AppState.merchantMemory,
       online ? _callCategorise : null, AppState.customCategories,
       (done, total) => _setProgress(90 + (done / total) * 9, `AI categorisation: batch ${done} of ${total} done (${nNew} new merchants)`));
@@ -3543,6 +3659,20 @@ const Extractor = (() => {
       else _log(`AI suggested categories for ${ai.answered} of ${ai.keys} new merchant${ai.keys !== 1 ? 's' : ''} (merchant names only were sent).`, 'ok');
     }
     Store.save();
+    if (ai.keys && !ai.offline) {
+      TFTrack.track('categorise_done', { run_id: runId, merchants: ai.keys, batches: ai.calls, failed: !!ai.error,
+        seconds: _round1((performance.now() - catT0) / 1000), ..._usageProps(_runStats.cat) });
+    }
+    {
+      const secs = (performance.now() - runT0) / 1000;
+      const tot = { input: _runStats.vision.input + _runStats.cat.input, output: _runStats.vision.output + _runStats.cat.output,
+        cost: _runStats.vision.cost + _runStats.cat.cost, billed: _runStats.vision.billed + _runStats.cat.billed,
+        model: _runStats.vision.model || _runStats.cat.model };
+      TFTrack.track('run_completed', { run_id: runId, files: pending.length, pages: runPages, seconds: _round1(secs),
+        seconds_per_page: runPages ? _round1(secs / runPages) : undefined, vision_calls: _runStats.vision.calls,
+        merchants: ai.keys || 0, ..._usageProps(tot),
+        cost_per_page_usd: runPages && tot.billed ? Number((tot.cost / runPages).toFixed(6)) : undefined });
+    }
 
     _setProgress(100, 'Complete');
     _log(`\nDone — ${allTxns.length} transactions across all files.`, 'ok');
