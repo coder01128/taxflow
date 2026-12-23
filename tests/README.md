@@ -35,6 +35,8 @@ textless pages, bad vision rows, a page that never comes back).
 
 Output never includes file names, account numbers or transaction lines.
 The synthetic sample also works: `node tests/run-harness.js --dir samples`.
+The vision-fallback checks (section 4) need a statement with transactions on at least 2 pages; a statement with
+one transaction page is skipped there with a note.
 
 ## API endpoint — `api-extract.test.js`
 
@@ -83,3 +85,20 @@ node tests/browser-dedupe.test.mjs [--chrome <path to chrome.exe>]
 Drives headless Chrome over the DevTools protocol (no npm packages) with the
 built-in sample: "Remove Source" must forget the statement's fingerprint, so
 uploading it again is not a duplicate, and its rows must not come back.
+
+## Demo statements — `samples/demo/`, `demo-embed.test.js`, `yearless-dates.test.js`
+
+```bash
+node tests/run-harness.js --dir samples/demo      # or: npm run test:demo (also runs demo-embed)
+node tests/demo-embed.test.js
+node tests/yearless-dates.test.js
+```
+
+`samples/demo/` holds the 18 synthetic statements behind the "Try with sample statements" button: three
+fictional banks (Fynbos, Lowveld, Highveld), six months each (Jan–Jun 2026), made-up customer, merchants and
+amounts, each layout modelled on a real SA bank style. `tools/make-demo-statements.js` generates them
+(seeded, byte-identical on every run); `npm run demo:build` also rewrites the base64 copy in `index.html`
+(`DEMO_STATEMENTS`) that makes the demo work from `file://`. `demo-embed` fails if the files, the embedded
+copy and a fresh generator run ever differ. `yearless-dates` covers "05 Jan" dates (year from the header
+period, December→January roll-over), naming a bank that isn't in the app's list, and an account number printed
+after a colon.

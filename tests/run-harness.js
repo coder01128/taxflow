@@ -330,6 +330,9 @@ function loadFiles(dir) {
     const txnPages = Object.keys(truth).map(Number);
     const blank = (pns) => (pages) => pns.forEach(pn => { pages[pn - 1].chars = []; });
     console.log(`using ${label(target)} (${target.pages} pages, transactions on pages ${txnPages.join(',')}, fee convention ${target.feeConvention})`);
+    // These checks blank or fail a transaction page and expect the others to carry on, so they need a
+    // statement with at least two. (Blanking the only one leaves no rows, and the whole file goes to vision.)
+    if (txnPages.length < 2) { console.log('  skipped: needs a statement with transactions on at least 2 pages'); continue; }
 
     { // 4a: every transaction page forced to vision: parallelism + retry
       const m = mock({ failFirst: [txnPages[1]] });

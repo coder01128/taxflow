@@ -9,12 +9,15 @@
   "scripts": {
     "test:api": "node tests/api-extract.test.js",
     "test:statements": "node tests/run-harness.js",
-    "test:sample": "node tests/run-harness.js --dir samples"
+    "test:sample": "node tests/run-harness.js --dir samples",
+    "test:demo": "node tests/run-harness.js --dir samples/demo && node tests/demo-embed.test.js",
+    "demo:build": "node tools/make-demo-statements.js --embed"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "6.4.299"
   }
 }

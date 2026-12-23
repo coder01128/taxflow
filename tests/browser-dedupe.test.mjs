@@ -3,7 +3,7 @@
    WebSocket — no npm packages, no network apart from the pdf.js CDN):
    "Remove Source" must also forget the statement's fingerprint, so
    uploading it again later is not flagged as a duplicate.
-   Uses only the app's built-in synthetic sample.
+   Uses only the first of the app's built-in synthetic demo statements (24 extracted rows; Review lists 26 because two fee rows each add a bank-charge line).
      node tests/browser-dedupe.test.mjs [--chrome <path to chrome.exe>] [--url <app url>] */
 import { spawn } from 'child_process';
 import fs from 'fs';
@@ -20,7 +20,7 @@ const APP = opt('--url', url.pathToFileURL(path.join(ROOT, 'index.html')).href);
 const EXPR = `(async () => {
   await window.pdfjsReady;
   const steps = {};
-  const sample = () => { const b = atob(SAMPLE_PDF_B64); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  const sample = () => { const b = atob(DEMO_STATEMENTS[0][1]); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
   const status = (name) => { const r = AppState.reconResults.find(x => x.name === name); return r ? (r.duplicateOf ? 'duplicate of ' + r.duplicateOf : r.status) : 'none'; };
   // 1. extract the statement, then commit it
   AppState.unlockedFiles.push({ name: 'statement-a.pdf', bytes: sample(), pages: 2 });
@@ -88,7 +88,7 @@ check('Remove Source removes its rows', s.reviewRowsAfterRemove === 0, s.reviewR
 check('Remove Source forgets its fingerprint (known statements)', !s.knownAfterRemove.includes('statement-a.pdf'), s.knownAfterRemove.join(','));
 check('… and in the committed data', !s.committedKnownAfterRemove.includes('statement-a.pdf'), s.committedKnownAfterRemove.join(','));
 check('uploading it again is NOT flagged as a duplicate', s.reuploadAfterRemove === 'reconciled', s.reuploadAfterRemove);
-check('its rows are back in Review', s.reviewRowsAfterReupload === 30, s.reviewRowsAfterReupload);
+check('its rows are back in Review', s.reviewRowsAfterReupload === 26, s.reviewRowsAfterReupload);
 check('no page errors', !errors.length, errors.join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL BROWSER DEDUPE CHECKS PASSED');
 finish(failures ? 1 : 0);

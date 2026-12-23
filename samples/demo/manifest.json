@@ -1,0 +1,182 @@
+[
+ {
+  "name": "fynbos-2026-01.pdf",
+  "bank": "Fynbos",
+  "month": "2026-01",
+  "rows": 24,
+  "open": 8420.35,
+  "close": 21654.35,
+  "bytes": 7406,
+  "minBal": 1521.59
+ },
+ {
+  "name": "fynbos-2026-02.pdf",
+  "bank": "Fynbos",
+  "month": "2026-02",
+  "rows": 34,
+  "open": 21654.35,
+  "close": 28353.53,
+  "bytes": 10148,
+  "minBal": 6119.23
+ },
+ {
+  "name": "fynbos-2026-03.pdf",
+  "bank": "Fynbos",
+  "month": "2026-03",
+  "rows": 33,
+  "open": 28353.53,
+  "close": 35198.71,
+  "bytes": 9958,
+  "minBal": 13686.95
+ },
+ {
+  "name": "fynbos-2026-04.pdf",
+  "bank": "Fynbos",
+  "month": "2026-04",
+  "rows": 34,
+  "open": 35198.71,
+  "close": 41367.49,
+  "bytes": 10115,
+  "minBal": 17593.71
+ },
+ {
+  "name": "fynbos-2026-05.pdf",
+  "bank": "Fynbos",
+  "month": "2026-05",
+  "rows": 34,
+  "open": 41367.49,
+  "close": 48475.97,
+  "bytes": 10131,
+  "minBal": 27716.85
+ },
+ {
+  "name": "fynbos-2026-06.pdf",
+  "bank": "Fynbos",
+  "month": "2026-06",
+  "rows": 34,
+  "open": 48475.97,
+  "close": 52401.18,
+  "bytes": 10162,
+  "minBal": 32636.79
+ },
+ {
+  "name": "lowveld-2026-01.pdf",
+  "bank": "Lowveld",
+  "month": "2026-01",
+  "rows": 26,
+  "open": 32000,
+  "close": 32928.88,
+  "bytes": 6164,
+  "minBal": 9160.49
+ },
+ {
+  "name": "lowveld-2026-02.pdf",
+  "bank": "Lowveld",
+  "month": "2026-02",
+  "rows": 26,
+  "open": 32928.88,
+  "close": 35349.26,
+  "bytes": 6159,
+  "minBal": 3024.28
+ },
+ {
+  "name": "lowveld-2026-03.pdf",
+  "bank": "Lowveld",
+  "month": "2026-03",
+  "rows": 26,
+  "open": 35349.26,
+  "close": 33156.42,
+  "bytes": 6204,
+  "minBal": 6869.41
+ },
+ {
+  "name": "lowveld-2026-04.pdf",
+  "bank": "Lowveld",
+  "month": "2026-04",
+  "rows": 26,
+  "open": 33156.42,
+  "close": 35775.06,
+  "bytes": 6110,
+  "minBal": 5927.15
+ },
+ {
+  "name": "lowveld-2026-05.pdf",
+  "bank": "Lowveld",
+  "month": "2026-05",
+  "rows": 26,
+  "open": 35775.06,
+  "close": 35504.95,
+  "bytes": 6197,
+  "minBal": 5100.83
+ },
+ {
+  "name": "lowveld-2026-06.pdf",
+  "bank": "Lowveld",
+  "month": "2026-06",
+  "rows": 26,
+  "open": 35504.95,
+  "close": 37159.53,
+  "bytes": 6206,
+  "minBal": 6236.2
+ },
+ {
+  "name": "highveld-2026-01.pdf",
+  "bank": "Highveld",
+  "month": "2026-01",
+  "rows": 18,
+  "open": 32118.75,
+  "close": 29524.46,
+  "bytes": 4157,
+  "minBal": 28738.72
+ },
+ {
+  "name": "highveld-2026-02.pdf",
+  "bank": "Highveld",
+  "month": "2026-02",
+  "rows": 20,
+  "open": 29524.46,
+  "close": 19043.86,
+  "bytes": 4334,
+  "minBal": 18998.09
+ },
+ {
+  "name": "highveld-2026-03.pdf",
+  "bank": "Highveld",
+  "month": "2026-03",
+  "rows": 19,
+  "open": 19043.86,
+  "close": 25581.64,
+  "bytes": 4231,
+  "minBal": 23069.54
+ },
+ {
+  "name": "highveld-2026-04.pdf",
+  "bank": "Highveld",
+  "month": "2026-04",
+  "rows": 18,
+  "open": 25581.64,
+  "close": 22139.65,
+  "bytes": 4143,
+  "minBal": 22117.56
+ },
+ {
+  "name": "highveld-2026-05.pdf",
+  "bank": "Highveld",
+  "month": "2026-05",
+  "rows": 19,
+  "open": 22139.65,
+  "close": 24053.26,
+  "bytes": 4232,
+  "minBal": 19158.81
+ },
+ {
+  "name": "highveld-2026-06.pdf",
+  "bank": "Highveld",
+  "month": "2026-06",
+  "rows": 19,
+  "open": 24053.26,
+  "close": 24800.33,
+  "bytes": 4251,
+  "minBal": 19495.01
+ }
+]
