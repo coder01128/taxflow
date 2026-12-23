@@ -19,7 +19,7 @@ Click "Try with sample statements" on the first screen to load 18 synthetic stat
 
 - Single HTML file, no build step, no signup.
 - pdf.js reads each glyph's position and raw character code, so statements whose fonts have broken Unicode maps (e.g. Capitec 2024) still read correctly.
-- A Vercel serverless function (`api/extract.js`) is the vision fallback only. Its prompt, model (`anthropic/claude-sonnet-5` via OpenRouter) and limits are fixed server-side.
+- A Vercel serverless function (`api/extract.js`) is the vision fallback only. Its prompt, model (`claude-sonnet-5` on the Anthropic API) and limits are fixed server-side.
 - ExcelJS for .xlsx export/import.
 
 ## Run locally
@@ -36,4 +36,4 @@ See `tests/README.md`. `npm run test:api` needs nothing; `npm run test:statement
 
 | Variable | Description |
 |----------|-------------|
-| `OPENROUTER_API_KEY` | OpenRouter API key for the vision fallback (server-side only) |
+| `ANTHROPIC_API_KEY` | Anthropic API key for the vision fallback and category suggestions (server-side only) |

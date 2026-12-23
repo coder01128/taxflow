@@ -6,7 +6,7 @@
    can only send a page image; any other field (prompt, model, max_tokens…)
    is ignored, so this endpoint can't be used as a general AI proxy. */
 
-const MODEL = 'anthropic/claude-sonnet-5';
+const MODEL = 'claude-sonnet-5';
 const MAX_TOKENS = 8192;
 
 // Must match MAX_IMAGE_B64 in index.html. Base64 characters of one JPEG
@@ -51,7 +51,7 @@ module.exports = async function handler(req, res) {
     return send(res, 405, { error: 'Method not allowed' });
   }
 
-  const apiKey = process.env.OPENROUTER_API_KEY;
+  const apiKey = (process.env.ANTHROPIC_API_KEY || '').trim();
   if (!apiKey) return send(res, 500, { error: 'The extraction server is not configured (missing API key).' });
 
   const image = req.body && req.body.image;
@@ -70,21 +70,22 @@ module.exports = async function handler(req, res) {
 
   let resp;
   try {
-    resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    resp = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-        'HTTP-Referer': 'https://taxflow-bk.vercel.app',
-        'X-Title': 'TaxFlow Statement Extractor',
+        'content-type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2026-10-21',
       },
       body: JSON.stringify({
         model: MODEL,
         max_tokens: MAX_TOKENS,
+        // Sonnet 5 thinks by default, and thinking counts towards max_tokens.
+        thinking: { type: 'disabled' },
         messages: [{
           role: 'user',
           content: [
-            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } },
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } },
             { type: 'text', text: PROMPT },
           ],
         }],
@@ -102,9 +103,9 @@ module.exports = async function handler(req, res) {
   }
 
   const data = await resp.json().catch(() => null);
-  const choice = data && data.choices && data.choices[0];
-  const text = (choice && choice.message && choice.message.content) || '';
-  if (choice && choice.finish_reason === 'length') {
+  const blocks = data && Array.isArray(data.content) ? data.content : [];
+  const text = blocks.filter(b => b && b.type === 'text').map(b => b.text).join('');
+  if (data && data.stop_reason === 'max_tokens') {
     return send(res, 502, { error: 'The AI response was cut off — this page has more rows than fit in one response.' });
   }
   const clean = text.replace(/```json|```/g, '').trim();

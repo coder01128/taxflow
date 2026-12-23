@@ -18,5 +18,5 @@ Single-file vanilla HTML/JS app (`index.html`) plus one Vercel serverless functi
 
 ## Extraction
 - Text-first: PDFs are read from their text layer and every row is checked against the printed running balance. Vision (image → AI) is only the fallback for pages with no usable text or rows that don't balance.
-- Vision model string: `anthropic/claude-sonnet-5` via OpenRouter, set server-side in `api/extract.js` only.
+- AI model string: `claude-sonnet-5`, called directly on the Anthropic API with `ANTHROPIC_API_KEY`. Set server-side only, in `api/extract.js` (vision) and `api/categorise.js` (category suggestions).
 - Tests: `node tests/run-harness.js` (see `tests/README.md`). It needs the statements folder and makes no network calls.

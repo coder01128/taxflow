@@ -21,20 +21,20 @@ function fakeRes() {
   return r;
 }
 let lastUpstream = null;
-function mockUpstream({ status = 200, content = '{"suggestions":[]}', finish = 'stop' } = {}) {
+function mockUpstream({ status = 200, content = '{"suggestions":[]}', finish = 'end_turn' } = {}) {
   global.fetch = async (url, opts) => {
-    lastUpstream = { url, body: JSON.parse(opts.body) };
+    lastUpstream = { url, headers: opts.headers, body: JSON.parse(opts.body) };
     return {
       ok: status >= 200 && status < 300, status, statusText: 'mock',
-      json: async () => status === 200 ? { choices: [{ message: { content }, finish_reason: finish }] } : { error: { message: 'mock upstream error' } },
+      json: async () => status === 200 ? { content: [{ type: 'text', text: content }], stop_reason: finish } : { error: { message: 'mock upstream error' } },
     };
   };
 }
 async function call(method, body) { const res = fakeRes(); await handler({ method, body }, res); return res; }
 
 (async () => {
-  const saved = process.env.OPENROUTER_API_KEY;
-  process.env.OPENROUTER_API_KEY = 'dummy-key-for-tests';
+  const saved = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'dummy-key-for-tests';
   mockUpstream();
 
   // the server's list must be the app's list (minus Uncategorised)
@@ -83,7 +83,10 @@ async function call(method, body) { const res = fakeRes(); await handler({ metho
   const sent = lastUpstream && lastUpstream.body;
   const sentText = JSON.stringify(sent);
   check('browser prompt is ignored', sent && !sentText.includes('poem'));
-  check('browser model is ignored', sent && sent.model === 'anthropic/claude-sonnet-5', sent && sent.model);
+  check('browser model is ignored', sent && sent.model === 'claude-sonnet-5', sent && sent.model);
+  check('goes to the Anthropic API with the server key', lastUpstream && lastUpstream.url === 'https://api.anthropic.com/v1/messages' &&
+    lastUpstream.headers['x-api-key'] === 'dummy-key-for-tests' && !!lastUpstream.headers['anthropic-version']);
+  check('thinking is off, so it cannot use up max_tokens', sent && sent.thinking && sent.thinking.type === 'disabled');
   check('browser max_tokens is ignored', sent && sent.max_tokens === 8192, sent && sent.max_tokens);
   check('only the keys reach the AI (plus the fixed prompt)', sent && sent.messages.length === 1 &&
     sent.messages[0].content.endsWith(JSON.stringify(['WOOLWORTHS', 'UBER EATS', 'ZEBRA GADGETS', 'NETFLIX'])));
@@ -96,14 +99,14 @@ async function call(method, body) { const res = fakeRes(); await handler({ metho
   mockUpstream({ content: 'not json' });
   r = await call('POST', { keys: ['WOOLWORTHS'] });
   check('non-JSON AI response → 502', r.statusCode === 502);
-  mockUpstream({ finish: 'length' });
+  mockUpstream({ finish: 'max_tokens' });
   r = await call('POST', { keys: ['WOOLWORTHS'] });
   check('truncated AI response → 502', r.statusCode === 502 && /cut off/.test(r.body.error));
 
-  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
   r = await call('POST', { keys: ['WOOLWORTHS'] });
   check('missing server key → 500 without leaking anything', r.statusCode === 500 && !/dummy/.test(JSON.stringify(r.body)));
-  if (saved !== undefined) process.env.OPENROUTER_API_KEY = saved;
+  if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
 
   console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL CATEGORISE API CHECKS PASSED');
   process.exit(failures ? 1 : 0);
