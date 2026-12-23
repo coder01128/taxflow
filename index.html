@@ -2514,7 +2514,9 @@ button:not(:disabled), select:not(:disabled), label.btn, .uv-drop-zone,
      confirmed memory is never overwritten.
      call(keys) → Promise<{ suggestions: { key: {category, confidence} } }>.
      With no call (opened from disk) or on failure, rows stay Needs review. */
-  const AI_MAX_KEYS = 200;
+  // Requests are small and run a few at a time: one big request for ~150 merchants takes longer than the
+  // server's 60 s limit, while 40 keys answer in about 12 s.
+  const AI_BATCH_KEYS = 40, AI_PARALLEL = 3;
   const AI_KEY_RX = /^[A-Z0-9&' ]{1,120}$/;   // what api/categorise.js accepts
   function aiCandidates(txns, memory) {
     const mem = memory || {};
@@ -2537,23 +2539,31 @@ button:not(:disabled), select:not(:disabled), label.btn, .uv-drop-zone,
         : { category: null, source: 'ai', confidence: 'none', times: 0 };
     });
   }
-  async function suggestCategories(txns, memory, call, customCategories) {
+  async function suggestCategories(txns, memory, call, customCategories, onProgress) {
     const keys = aiCandidates(txns, memory);
     const out = { keys: keys.length, calls: 0, answered: 0, error: null, offline: false };
     if (!keys.length) return out;
     if (!call) { out.offline = true; return out; }
-    for (let i = 0; i < keys.length; i += AI_MAX_KEYS) {
-      const chunk = keys.slice(i, i + AI_MAX_KEYS);
-      try {
-        out.calls++;
-        const res = await call(chunk);
-        applyAiSuggestions(memory, chunk, res && res.suggestions);
-        out.answered += chunk.filter(k => memory[k] && memory[k].category).length;
-      } catch (e) {
-        out.error = (e && e.message) || String(e);
-        break;
+    const chunks = [];
+    for (let i = 0; i < keys.length; i += AI_BATCH_KEYS) chunks.push(keys.slice(i, i + AI_BATCH_KEYS));
+    let next = 0, done = 0;
+    // A failed batch stops new ones from starting; batches already answered (or in flight) are kept.
+    const worker = async () => {
+      while (!out.error && next < chunks.length) {
+        const chunk = chunks[next++];
+        try {
+          out.calls++;
+          const res = await call(chunk);
+          applyAiSuggestions(memory, chunk, res && res.suggestions);
+          out.answered += chunk.filter(k => memory[k] && memory[k].category).length;
+        } catch (e) {
+          out.error = out.error || (e && e.message) || String(e);
+        }
+        done++;
+        if (onProgress) onProgress(done, chunks.length, keys.length);
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(AI_PARALLEL, chunks.length) }, worker));
     applyCategories(txns, memory, customCategories);
     return out;
   }
@@ -2818,7 +2828,7 @@ button:not(:disabled), select:not(:disabled), label.btn, .uv-drop-zone,
     fingerprint, markDuplicates, rowsToTxns, bankCharges, categorise,
     merchantKey, MERCHANT_PREFIXES, MERCHANT_SUFFIXES, PLACE_SUFFIXES,
     applyCategories, confirmCategory, isPrivate, PRIVATE_WORDING,
-    aiCandidates, applyAiSuggestions, suggestCategories, AI_MAX_KEYS,
+    aiCandidates, applyAiSuggestions, suggestCategories, AI_BATCH_KEYS, AI_PARALLEL,
     balanceOffers, statementChecks, liteRows, recheckLite, validCategory, CATEGORIES, CATEGORY_RULES,
     visionToRows, processFile, runBatch, isoDate,
   };
@@ -3333,6 +3343,8 @@ const Extractor = (() => {
   // before sending, so an oversized page gets a clear message instead of a 413.
   const MAX_IMAGE_B64 = 3000000;
 
+  let _running = false;   // an extraction is in progress: the Run button stays off, files redraw as they finish
+
   function sync() {
     const list = document.getElementById('ex-file-list');
     const btn  = document.getElementById('ex-run-btn');
@@ -3359,8 +3371,8 @@ const Extractor = (() => {
     // Only files not yet extracted this session run, so adding one new
     // statement doesn't re-process everything already in the queue.
     const pendingCount = AppState.unlockedFiles.filter(f => !f.extracted).length;
-    btn.disabled = pendingCount === 0;
-    btn.textContent = pendingCount > 0 ? `▶ Run Extraction (${pendingCount} new)` : '✓ All Extracted';
+    btn.disabled = _running || pendingCount === 0;
+    btn.textContent = _running ? 'Extracting…' : pendingCount > 0 ? `▶ Run Extraction (${pendingCount} new)` : '✓ All Extracted';
     _renderRecon();
   }
 
@@ -3445,15 +3457,18 @@ const Extractor = (() => {
   // Sends ONLY normalised merchant keys to /api/categorise.
   async function _callCategorise(keys) {
     let resp;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 50000);   // the server gives up at 60 s
     try {
       resp = await fetch('/api/categorise', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ keys }),
+        signal: ctl.signal,
       });
     } catch (e) {
-      throw new Error('could not reach the categorisation server (' + e.message + ')');
-    }
+      throw new Error(ctl.signal.aborted ? 'the categorisation server took longer than 50 seconds' : 'could not reach the categorisation server (' + e.message + ')');
+    } finally { clearTimeout(timer); }
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.error || `server error ${resp.status}`);
     return data;
@@ -3468,6 +3483,7 @@ const Extractor = (() => {
       return;
     }
 
+    _running = true;
     document.getElementById('ex-run-btn').disabled = true;
     document.getElementById('ex-progress-section').style.display = 'block';
     document.getElementById('ex-results-card').style.display = 'none';
@@ -3476,6 +3492,7 @@ const Extractor = (() => {
     const skipped = AppState.unlockedFiles.length - pending.length;
     if (skipped > 0) _log(`Skipping ${skipped} file${skipped !== 1 ? 's' : ''} already extracted this session.`, 'info');
 
+    try {
     const deps = {
       pdfjsLib: await window.pdfjsReady,
       renderPageImage: _renderPage,
@@ -3488,7 +3505,7 @@ const Extractor = (() => {
 
     for (let i = 0; i < pending.length; i++) {
       const file = pending[i];
-      _setProgress((i / pending.length) * 100, `${file.name} (${i + 1} of ${pending.length})`);
+      _setProgress((i / pending.length) * 90, `${file.name} (${i + 1} of ${pending.length})`);
       deps.knownStatements = _knownStatements(file.name);
       const [r] = await TF.runBatch([{ name: file.name, bytes: file.bytes, password: file.password }], deps);
       // a row's txnId is its first transaction (a split-off fee comes after it)
@@ -3500,6 +3517,7 @@ const Extractor = (() => {
         AppState.knownStatements = AppState.knownStatements.filter(k => k.name !== r.name)
           .concat({ name: r.name, fingerprint: r.fingerprint });
       }
+      sync();   // this file's row turns from Ready to its result now, not at the end
     }
 
     // Continuity is checked across EVERY extracted file, not just this run's.
@@ -3511,11 +3529,14 @@ const Extractor = (() => {
     AppState.extractedData = allTxns;
     Review.mergeFromExtractor(allTxns);
 
-    // AI suggestions for merchants no rule or memory knows: one batched call
-    // per run (200 keys per request), merchant keys only.
+    // AI suggestions for merchants no rule or memory knows: batches of 40 keys,
+    // three at a time, merchant keys only.
     const online = /^https?:$/.test(location.protocol);
+    const nNew = TF.aiCandidates(AppState.reviewData, AppState.merchantMemory).length;
+    if (online && nNew) _setProgress(90, `Asking the AI to categorise ${nNew} new merchant${nNew !== 1 ? 's' : ''}…`);
     const ai = await TF.suggestCategories(AppState.reviewData, AppState.merchantMemory,
-      online ? _callCategorise : null, AppState.customCategories);
+      online ? _callCategorise : null, AppState.customCategories,
+      (done, total) => _setProgress(90 + (done / total) * 9, `AI categorisation: batch ${done} of ${total} done (${nNew} new merchants)`));
     if (ai.keys) {
       if (ai.offline) _log(`${ai.keys} new merchant${ai.keys !== 1 ? 's' : ''} left as Needs review — AI suggestions only work in the online app.`, 'info');
       else if (ai.error) _log(`AI category suggestions failed (${ai.error}) — those rows stay Needs review.`, 'err');
@@ -3533,7 +3554,13 @@ const Extractor = (() => {
     document.getElementById('ex-results-card').style.display = 'block';
 
     App.badgeDone('extract');
-    sync();
+    } catch (e) {
+      _log(`\nExtraction stopped: ${(e && e.message) || e}`, 'err');
+      _setProgress(100, 'Stopped — see the log');
+    } finally {
+      _running = false;
+      sync();
+    }
   }
 
   /* Statements a new file must not duplicate: committed in an earlier

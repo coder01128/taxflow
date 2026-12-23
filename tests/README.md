@@ -62,7 +62,7 @@ numbers surviving). `categorise` checks the precedence (confirmed memory →
 rule → AI suggestion → needs review), merchant memory and one-click
 propagation, and the AI flow with a mocked AI: only unseen, non-private
 merchant keys are sent, high/low/invalid answers, failure, opened from
-disk, 200-key batching. `api-categorise` exercises `api/categorise.js` like
+disk, batches of 40 keys three at a time (a failed batch stops new ones; answered ones are kept). `api-categorise` exercises `api/categorise.js` like
 the extract test (limits, refusing raw references, fixed prompt/model,
 category list equal to the app's).
 

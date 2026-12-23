@@ -209,7 +209,7 @@ function loadFiles(dir) {
     const askRows = txns.filter(t => keysToAsk.includes(t.merchant_key)).length;
     console.log(`transactions ${txns.length} by source: ${Object.entries(bySource).sort().map(([k, v]) => k + ' ' + v).join(', ')} | ` +
       `private (transfers / people, never sent) ${priv} | AI would be asked about ${keysToAsk.length} merchant keys covering ${askRows} rows, ` +
-      `in ${Math.ceil(keysToAsk.length / TF.AI_MAX_KEYS)} request(s)`);
+      `in ${Math.ceil(keysToAsk.length / TF.AI_BATCH_KEYS)} request(s)`);
     if (keysToAsk.some(k => !/^[A-Z0-9&' ]{1,120}$/.test(k) || /\d{3,}/.test(k))) fail('a key that would be sent is not a clean merchant key');
   }
 

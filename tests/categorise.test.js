@@ -139,13 +139,33 @@ console.log('\n== one-click correction → memory + same-merchant rows ==');
     const off = await TF.suggestCategories(t, mem, null, []);
     check('no AI available (opened from disk) → not called, rows stay Needs review', off.offline && off.calls === 0 && t[0].cat_source === 'review');
   }
-  // 4. more than 200 new merchants → requests of at most 200 keys
+  // 4. many new merchants → small batches, at most 3 in flight, results of all batches applied
   {
     const many = Array.from({ length: 450 }, (_, i) => tx('MERCHANT ' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i % 26] + ' ' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(i / 26) % 26]));
     TF.applyCategories(many, {}, []);
-    const sizes = [];
-    await TF.suggestCategories(many, {}, async (keys) => { sizes.push(keys.length); return { suggestions: {} }; }, []);
-    check('450 new merchants → 3 requests of at most 200', JSON.stringify(sizes) === '[200,200,50]', JSON.stringify(sizes));
+    const sizes = [], mem = {}; let inflight = 0, maxInflight = 0; const progress = [];
+    const r = await TF.suggestCategories(many, mem, async (keys) => {
+      sizes.push(keys.length); inflight++; maxInflight = Math.max(maxInflight, inflight);
+      await new Promise(res => setTimeout(res, 15)); inflight--;
+      return { suggestions: Object.fromEntries(keys.map(k => [k, { category: 'Groceries', confidence: 'high' }])) };
+    }, [], (done, total) => progress.push(done + '/' + total));
+    check('450 new merchants → 12 requests of at most 40', sizes.length === 12 && Math.max(...sizes) === 40 && sizes.reduce((a, b) => a + b) === 450, JSON.stringify(sizes));
+    check('at most 3 requests in flight, more than 1', maxInflight === 3, maxInflight);
+    check('every batch answered and applied', r.answered === 450 && !r.error && many.every(x => x.cat_source === 'ai'), r.answered);
+    check('progress reported once per batch', progress.length === 12 && progress[11] === '12/12', progress.join(','));
+  }
+  // 5. one batch fails: no new batches start, the ones already answered are kept, error reported
+  {
+    const many = Array.from({ length: 450 }, (_, i) => tx('MERCHANT ' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i % 26] + ' ' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(i / 26) % 26]));
+    TF.applyCategories(many, {}, []);
+    let n = 0; const mem = {};
+    const r = await TF.suggestCategories(many, mem, async (keys) => {
+      const mine = ++n; await new Promise(res => setTimeout(res, 15));
+      if (mine === 2) throw new Error('mock timeout');
+      return { suggestions: Object.fromEntries(keys.map(k => [k, { category: 'Fuel', confidence: 'high' }])) };
+    }, []);
+    check('a failed batch is reported and stops new batches', r.error === 'mock timeout' && n < 12, `${n} calls`);
+    check('batches answered before/while it failed are kept', r.answered >= 40 && r.answered < 450 && many.some(x => x.cat_source === 'ai') && many.some(x => x.cat_source === 'review'), r.answered);
   }
 
   console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL CATEGORISATION CHECKS PASSED');
