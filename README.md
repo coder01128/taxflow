@@ -13,7 +13,7 @@ Bank statement analysis tool: PDF upload, text-first extraction with real reconc
 
 ## Demo mode
 
-Click "Try with sample statements" on the first screen to load 18 synthetic statements: three fictional banks with different layouts, six months each (about 480 transactions). Extraction runs entirely in the browser, including when `index.html` is opened straight from disk. The Review step then asks the AI categoriser about merchants it hasn't seen. Regenerate them with `npm run demo:build` (see `tests/README.md`).
+Click "Try with sample statements" on the first screen to load 18 synthetic statements: Capitec-, Nedbank- and FNB-style layouts, six months each (about 480 transactions). Extraction runs entirely in the browser, including when `index.html` is opened straight from disk. The Review step then asks the AI categoriser about merchants it hasn't seen. Regenerate them with `npm run demo:build` (see `tests/README.md`).
 
 ## Tech
 

@@ -3,12 +3,12 @@
 //   node tools/make-demo-statements.js [outdir]        default: samples/demo
 //   node tools/make-demo-statements.js --embed         also rewrite the DEMO_STATEMENTS block in index.html
 //
-// Three fictional banks, six months each (Jan-Jun 2026), one account per bank. Every layout is modelled on
+// Three banks' layouts, six months each, made-up data in every one (Jan-Jun 2026), one account per bank. Every layout is modelled on
 // a real South African bank statement style so the extractor meets different column sets, date formats and
 // number formats:
-//   Fynbos Bank   Fees + Amount columns, signed amounts, dd/mm/yy, two dates, space thousands, wrapped lines
-//   Lowveld Bank  Debits / Credits columns, dd/mm/yyyy, comma thousands, summary page, "*" bank-fee marker
-//   Highveld Bank single Amount column printed with Cr / Dr, "05 Jan" dates (year only in the header)
+//   Capitec       Fees + Amount columns, signed amounts, dd/mm/yy, two dates, space thousands, wrapped lines
+//   Nedbank       Debits / Credits columns, dd/mm/yyyy, comma thousands, summary page, "*" bank-fee marker
+//   FNB           single Amount column printed with Cr / Dr, "05 Jan" dates (year only in the header)
 // Seeded, so the output is the same on every run. No real statement data is read or needed.
 const fs = require('fs'), path = require('path');
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
@@ -67,10 +67,10 @@ function buildAccount(acct) {
 
 const card = (d, party, lo, hi, r, extra) => Object.assign({ d, kind: 'pos', party, amt: -cents(r, lo, hi), optional: true, place: pick(r, PLACES), ref: digits(r, 6) }, extra);
 
-function monthFynbos(m, r, dim) {   // everyday account: salary in, card spend out
+function monthCapitec(m, r, dim) {   // everyday account: salary in, card spend out
   const t = [];
   t.push({ d: 25, kind: 'eft_in', party: 'SALARY NORTHWIND DEMO PTY LTD', amt: cents(r, 42350, 42350) + (m === 3 ? 150000 : 0), ref: 'Salary' });
-  t.push({ d: 26, kind: 'eft_out', party: 'LOWVELD BANK 5100', amt: -1850000, fee: 250, ref: 'Household' });
+  t.push({ d: 26, kind: 'eft_out', party: 'NEDBANK 5100', amt: -1850000, fee: 250, ref: 'Household' });
   t.push({ d: 1, kind: 'do', party: 'OUTSURANCE PREMIUM', amt: -cents(r, 1180, 1180), ref: '' });
   t.push({ d: 2, kind: 'do', party: 'VODACOM CONTRACT', amt: -69900, ref: '' });
   t.push({ d: 3, kind: 'do', party: 'IRONWORKS GYM MEMBERSHIP', amt: -54900, ref: '' });
@@ -88,7 +88,7 @@ function monthFynbos(m, r, dim) {   // everyday account: salary in, card spend o
   return t;
 }
 
-function monthLowveld(m, r, dim) {   // current account: bond, medical aid, utilities, freelance income
+function monthNedbank(m, r, dim) {   // current account: bond, medical aid, utilities, freelance income
   const t = [];
   t.push({ d: 1, kind: 'do', party: 'BLUEGUM PROPERTIES RENT', amt: -1450000, ref: '' });
   t.push({ d: 3, kind: 'do', party: 'DISCOVERY HEALTH MEDICAL SCHEME', amt: -389000, ref: '' });
@@ -96,7 +96,7 @@ function monthLowveld(m, r, dim) {   // current account: bond, medical aid, util
   t.push({ d: 6, kind: 'do', party: 'DSTV SUBSCRIPTION', amt: -89900, ref: '' });
   t.push({ d: 7, kind: 'eft_out', party: 'CITY POWER PREPAID', amt: -cents(r, 900, 1750), optional: true, ref: 'Electricity' });
   t.push({ d: 9, kind: 'do', party: 'TELKOM FIBRE', amt: -89900, ref: '' });
-  t.push({ d: 26, kind: 'eft_in', party: 'FYNBOS BANK 4101', amt: 1850000, ref: 'Household' });
+  t.push({ d: 26, kind: 'eft_in', party: 'CAPITEC 4101', amt: 1850000, ref: 'Household' });
   t.push({ d: 10 + Math.floor(r() * 6), kind: 'eft_in', party: 'LIGHTHOUSE DESIGN STUDIO', amt: cents(r, 8000, 14500), ref: 'INV ' + (1030 + m * 2) });
   t.push({ d: 18 + Math.floor(r() * 8), kind: 'eft_in', party: 'GREENFIELD LOGISTICS', amt: cents(r, 6000, 11000), ref: 'INV ' + (1031 + m * 2) });
   for (let i = 0; i < 6; i++) t.push(card(1 + Math.floor(r() * dim), pick(r, GROCER), 220, 1700, r));
@@ -109,7 +109,7 @@ function monthLowveld(m, r, dim) {   // current account: bond, medical aid, util
   return t;
 }
 
-function monthHighveld(m, r, dim) {   // side-business cheque account: client income, software, provisional tax
+function monthFnb(m, r, dim) {   // side-business cheque account: client income, software, provisional tax
   const t = [];
   const clients = ['ORCHARD ANALYTICS', 'DELTA FREIGHT SOLUTIONS', 'MERIDIAN LEARNING', 'COASTLINE RETAIL'];
   for (let i = 0; i < 2 + (r() < 0.5 ? 1 : 0); i++) t.push({ d: 2 + Math.floor(r() * (dim - 4)), kind: 'eft_in', party: pick(r, clients), amt: cents(r, 3500, 9500), ref: 'INV ' + (2100 + m * 3 + i) });
@@ -131,9 +131,9 @@ function monthHighveld(m, r, dim) {   // side-business cheque account: client in
 }
 
 const ACCOUNTS = [
-  { id: 'fynbos', bank: 'Fynbos Bank Limited', short: 'Fynbos', title: 'Everyday Account', number: '1000004101', seed: 11, opening: 842035, floor: 150000, month: monthFynbos, style: 'A' },
-  { id: 'lowveld', bank: 'Lowveld Bank Limited', short: 'Lowveld', title: 'Current account', number: '2000005100', seed: 22, opening: 3200000, floor: 250000, month: monthLowveld, style: 'B' },
-  { id: 'highveld', bank: 'Highveld Bank Limited', short: 'Highveld', title: 'Gold Business Cheque Account', number: '6200006303', seed: 33, opening: 3211875, floor: 400000, month: monthHighveld, style: 'C' },
+  { id: 'capitec', bank: 'Capitec Bank Limited', short: 'Capitec', title: 'Everyday Account', number: '1000004101', seed: 11, opening: 842035, floor: 150000, month: monthCapitec, style: 'A' },
+  { id: 'nedbank', bank: 'Nedbank Limited', short: 'Nedbank', title: 'Current account', number: '2000005100', seed: 22, opening: 3200000, floor: 250000, month: monthNedbank, style: 'B' },
+  { id: 'fnb', bank: 'First National Bank', short: 'FNB', title: 'Business Cheque Account', number: '6200006303', seed: 33, opening: 3211875, floor: 400000, month: monthFnb, style: 'C' },
 ];
 
 /* ---------- drawing helpers ---------- */
@@ -147,7 +147,7 @@ function pen(page, font, bold) {
     bold, font,
   };
 }
-const FOOT = 'SYNTHETIC SAMPLE - fictional bank and customer, made-up data. Not a real statement.';
+const FOOT = b => `SYNTHETIC SAMPLE - made-up customer and transactions in the layout style of a ${b} statement. Not issued by or affiliated with ${b}.`;
 async function newDoc(title) {
   const doc = await PDFDocument.create();
   doc.setTitle(title); doc.setAuthor('TaxFlow demo generator'); doc.setProducer('TaxFlow demo generator (synthetic)'); doc.setCreator('tools/make-demo-statements.js');
@@ -155,7 +155,7 @@ async function newDoc(title) {
   const font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
   return { doc, font, bold };
 }
-function footer(P, xMid, y = 22) { const w = P.font.widthOfTextAtSize(FOOT, 6.5); P.L(FOOT, xMid - w / 2, y, 6.5, P.font, GREY); }
+function footer(P, xMid, y, bank) { const s = FOOT(bank), w = P.font.widthOfTextAtSize(s, 6.5); P.L(s, xMid - w / 2, y, 6.5, P.font, GREY); }
 function paginate(items, capFirst, capOther) {   // items: [{h}]; returns arrays of items per page
   const pages = [[]]; let used = 0, cap = capFirst;
   for (const it of items) {
@@ -165,7 +165,7 @@ function paginate(items, capFirst, capOther) {   // items: [{h}]; returns arrays
   return pages;
 }
 
-/* ---------- Style A: Fynbos (fees + amount, signed, dd/mm/yy, wrapped descriptions) ---------- */
+/* ---------- Style A: Capitec (fees + amount, signed, dd/mm/yy, wrapped descriptions) ---------- */
 const A_TYPE = { pos: 'POS Local Purchase', atm: 'Cash Withdrawal', eft_in: 'EFT Credit', eft_out: 'Immediate Payment', do: 'Debit Order', int: 'Interest', fee: '' };
 async function renderA(acct, mo, stmtNo) {
   const { doc, font, bold } = await newDoc(`SYNTHETIC SAMPLE - ${acct.short} statement ${YEAR}-${p2(mo.m + 1)}`);
@@ -220,13 +220,13 @@ async function renderA(acct, mo, stmtNo) {
       y -= it.h;
     }
     if (pi === total - 1) P.L('All fees include VAT. Fees are shown in the Fees column.', 212, 130, 7, font, GREY);
-    P.L(`Fynbos Bank is a fictional authorised financial services provider. Page ${pi + 1} of ${total}`, 227, 59, 7, font, GREY);
-    footer(P, 297, 36);
+    P.L(`Page ${pi + 1} of ${total}`, 227, 59, 7, font, GREY);
+    footer(P, 297, 36, acct.short);
   });
   return { bytes: await doc.save(), feeTotal };
 }
 
-/* ---------- Style B: Lowveld (debits / credits columns, summary page, "*" fee marker) ---------- */
+/* ---------- Style B: Nedbank (debits / credits columns, summary page, "*" fee marker) ---------- */
 const B_TYPE = { pos: 'POS PURCHASE', atm: 'ATM CASH WITHDRAWAL', eft_in: 'INWARD EFT CREDIT', eft_out: 'OUTWARD EFT', do: 'DEBIT ORDER', int: 'CREDIT INTEREST' };
 async function renderB(acct, mo, stmtNo) {
   const { doc, font, bold } = await newDoc(`SYNTHETIC SAMPLE - ${acct.short} statement ${YEAR}-${p2(mo.m + 1)}`);
@@ -283,13 +283,12 @@ async function renderB(acct, mo, stmtNo) {
       y -= it.h;
     }
     P.L(`Page ${pi + 2} of ${total}`, 532, 39, 7);
-    P.L('Lowveld Bank is a fictional authorised financial services provider.', 235, 60, 6, font, GREY);
-    footer(P, 297, 22);
+    footer(P, 297, 22, acct.short);
   });
   return { bytes: await doc.save(), feeTotal: starFees };
 }
 
-/* ---------- Style C: Highveld (single Amount column with Cr/Dr, "05 Jan" dates) ---------- */
+/* ---------- Style C: FNB (single Amount column with Cr/Dr, "05 Jan" dates) ---------- */
 const C_TYPE = { pos: 'POS PURCHASE', atm: 'ATM WITHDRAWAL', eft_in: 'EFT CREDIT', eft_out: 'ONLINE PAYMENT TO', do: 'DEBIT ORDER', int: '', fee: '' };
 async function renderC(acct, mo, stmtNo) {
   const { doc, font, bold } = await newDoc(`SYNTHETIC SAMPLE - ${acct.short} statement ${YEAR}-${p2(mo.m + 1)}`);
@@ -334,8 +333,7 @@ async function renderC(acct, mo, stmtNo) {
       }
       y -= it.h;
     }
-    P.L('Highveld Bank is a fictional authorised financial services provider.', 40, 60, 6.5, font, GREY);
-    footer(P, 297, 36);
+    footer(P, 297, 36, acct.short);
   });
   return { bytes: await doc.save(), feeTotal: 0 };
 }

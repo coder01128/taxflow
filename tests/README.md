@@ -95,10 +95,11 @@ node tests/yearless-dates.test.js
 ```
 
 `samples/demo/` holds the 18 synthetic statements behind the "Try with sample statements" button: three
-fictional banks (Fynbos, Lowveld, Highveld), six months each (Jan–Jun 2026), made-up customer, merchants and
-amounts, each layout modelled on a real SA bank style. `tools/make-demo-statements.js` generates them
+bank layouts (Capitec, Nedbank, FNB), six months each (Jan–Jun 2026), made-up customer, merchants and
+amounts, each layout modelled on that bank's statement style (the FNB one is an approximation). Every page says it
+is a synthetic sample, not issued by the bank. `tools/make-demo-statements.js` generates them
 (seeded, byte-identical on every run); `npm run demo:build` also rewrites the base64 copy in `index.html`
 (`DEMO_STATEMENTS`) that makes the demo work from `file://`. `demo-embed` fails if the files, the embedded
 copy and a fresh generator run ever differ. `yearless-dates` covers "05 Jan" dates (year from the header
-period, December→January roll-over), naming a bank that isn't in the app's list, and an account number printed
+period, December→January roll-over), naming a bank that isn't in the app's list (the header wins over a bank mentioned in a description), and an account number printed
 after a colon.
